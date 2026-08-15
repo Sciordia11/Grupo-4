@@ -1,0 +1,4 @@
+__pycache__/
+*.pyc
+reporte_eda.html
+sample_data.csv

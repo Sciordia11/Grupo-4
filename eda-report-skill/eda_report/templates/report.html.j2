@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ title }}{% if dataset_name %} · {{ dataset_name }}{% endif %}</title>
+<style>
+{{ css }}
+</style>
+<script>
+{{ plotly_js }}
+</script>
+</head>
+<body>
+
+<button id="theme-toggle" class="theme-toggle" title="Cambiar tema" aria-label="Cambiar tema claro/oscuro">
+  <span class="icon-sun">☀</span><span class="icon-moon">☾</span>
+</button>
+
+<nav class="sidebar" id="sidebar">
+  <div class="brand">
+    <div class="brand-mark">EDA</div>
+    <div class="brand-text">
+      <div class="brand-title">Reporte EDA</div>
+      <div class="brand-sub">{{ dataset_name or "dataset.csv" }}</div>
+    </div>
+  </div>
+  <ul class="nav-list">
+    {% for sec in sections %}
+    <li><a href="#{{ sec.id }}" class="nav-link" data-target="{{ sec.id }}">
+      <span class="nav-icon">{{ sec.icon }}</span><span>{{ sec.label }}</span>
+    </a></li>
+    {% endfor %}
+  </ul>
+  <div class="sidebar-footer">
+    Generado el {{ generated_at }}<br>
+    <span class="muted">eda_report v{{ version }}</span>
+  </div>
+</nav>
+
+<main class="content">
+
+  <header class="page-header reveal">
+    <h1>{{ title }}</h1>
+    {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
+  </header>
+
+  <!-- ===================== RESUMEN ===================== -->
+  <section id="resumen" class="section">
+    <h2 class="section-title reveal">Resumen general</h2>
+    <div class="kpi-grid">
+      {% for kpi in kpis %}
+      <div class="kpi-card reveal severity-{{ kpi.severity }}" style="transition-delay:{{ loop.index0 * 40 }}ms">
+        <div class="kpi-icon">{{ kpi.icon }}</div>
+        <div class="kpi-value">{{ kpi.value }}</div>
+        <div class="kpi-label">{{ kpi.label }}</div>
+        {% if kpi.sublabel %}<div class="kpi-sublabel">{{ kpi.sublabel }}</div>{% endif %}
+      </div>
+      {% endfor %}
+    </div>
+
+    <div class="insight-panel reveal">
+      <h3>Hallazgos automáticos</h3>
+      <ul class="insight-list">
+        {% for ins in insights %}
+        <li class="insight-item level-{{ ins.level }}"><span class="insight-icon">{{ ins.icon }}</span>{{ ins.text }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+
+    <div class="card reveal">
+      <h3>Vista previa de los datos</h3>
+      <div class="table-scroll">{{ data_preview_html }}</div>
+    </div>
+  </section>
+
+  <!-- ===================== CALIDAD DE DATOS ===================== -->
+  <section id="calidad" class="section">
+    <h2 class="section-title reveal">Calidad de datos</h2>
+    <div class="chart-grid two-col">
+      <div class="card chart-card reveal">{{ charts.missing }}</div>
+      <div class="card chart-card reveal">{{ charts.duplicates }}</div>
+    </div>
+    <div class="card reveal">
+      <h3>Perfil por columna</h3>
+      <div class="table-scroll">{{ columns_table_html }}</div>
+    </div>
+  </section>
+
+  <!-- ===================== UNIVARIADO ===================== -->
+  <section id="univariado" class="section">
+    <h2 class="section-title reveal">Análisis univariado</h2>
+    <div class="chart-grid two-col">
+      <div class="card chart-card reveal">{{ charts.distribution }}</div>
+      <div class="card chart-card reveal">{{ charts.boxplot }}</div>
+    </div>
+    <div class="card chart-card reveal">{{ charts.categorical_bar }}</div>
+  </section>
+
+  <!-- ===================== CORRELACIONES ===================== -->
+  <section id="correlaciones" class="section">
+    <h2 class="section-title reveal">Correlaciones y asociación</h2>
+    <!-- Los heatmaps y el ranking de pares escalan en ancho con el número de
+         variables del dataset -> ocupan todo el ancho para no recortar
+         etiquetas ni amontonar celdas en una columna angosta. -->
+    <div class="card chart-card reveal">{{ charts.correlation_heatmap }}</div>
+    <div class="card chart-card reveal">{{ charts.top_pairs }}</div>
+    <div class="card chart-card reveal">{{ charts.categorical_association }}</div>
+  </section>
+
+  <!-- ===================== MULTIVARIADO / PCA ===================== -->
+  <section id="multivariado" class="section">
+    <h2 class="section-title reveal">Análisis multivariado (PCA)</h2>
+    <div class="chart-grid two-col">
+      <div class="card chart-card reveal">{{ charts.pca_scree }}</div>
+      <div class="card chart-card reveal">{{ charts.pca_scatter }}</div>
+    </div>
+    <!-- El círculo de cargas y las coordenadas paralelas escalan con el
+         número de variables numéricas -> ancho completo por el mismo motivo. -->
+    <div class="card chart-card reveal">{{ charts.pca_loadings }}</div>
+    <div class="card chart-card reveal">{{ charts.parallel_coords }}</div>
+    <div class="card chart-card reveal">{{ charts.scatter_matrix }}</div>
+  </section>
+
+  <footer class="page-footer reveal">
+    Generado automáticamente por <strong>eda_report</strong> — pipeline de EDA avanzado en Python.
+  </footer>
+
+</main>
+
+<script>
+{{ script_js }}
+</script>
+</body>
+</html>
