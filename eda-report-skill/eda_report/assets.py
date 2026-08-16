@@ -172,6 +172,19 @@ html[data-theme="dark"] .theme-toggle .icon-moon {{ display: inline; }}
 .insight-item.level-info {{ border-left-color: var(--accent); }}
 .insight-icon {{ flex-shrink: 0; }}
 
+/* ---------- Contexto de dominio / bloques de análisis ---------- */
+.badge {{
+  display: inline-block; font-size: 10.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px;
+  background: var(--accent); color: #fff; margin-left: 8px; vertical-align: middle; letter-spacing: .02em;
+}}
+.section-intro {{ font-size: 13.5px; color: var(--ink-secondary); line-height: 1.6; margin: -6px 0 18px; max-width: 860px; }}
+.group-heading {{
+  font-size: 12.5px; font-weight: 700; color: var(--ink-muted); text-transform: uppercase;
+  letter-spacing: .05em; margin: 26px 2px 12px;
+}}
+.block-question {{ font-size: 12.5px; color: var(--ink-muted); font-style: italic; margin: 0 0 10px; }}
+.block-interpretation {{ font-size: 13.5px; line-height: 1.6; color: var(--ink-secondary); margin: 14px 2px 6px; }}
+
 /* ---------- Tables ---------- */
 .table-scroll {{ overflow-x: auto; }}
 table {{ border-collapse: collapse; width: 100%; font-size: 12.5px; }}

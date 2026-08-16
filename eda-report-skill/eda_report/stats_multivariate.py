@@ -16,6 +16,7 @@ from sklearn.impute import SimpleImputer
 from sklearn.preprocessing import StandardScaler
 
 from eda_report.config import EDAConfig
+from eda_report.text_match import looks_like_identifier_name
 
 
 @dataclass
@@ -161,9 +162,18 @@ def exclude_identifier_columns(numeric_cols: list[str], profile, id_uniqueness_p
     matrix / coordenadas paralelas. Una columna casi 100% única no aporta
     señal estadística real y solo diluye o distorsiona estos análisis
     (p. ej. una columna ID puede "ganar" varianza en PCA sin significar nada).
+
+    También se excluye por NOMBRE (contiene 'id'/'code'/'codigo'/...) aunque
+    la columna no sea casi-única: un identificador de una tabla chica (p. ej.
+    'competition_id' con solo 5 valores en 23 filas) tiene baja cardinalidad
+    y el umbral de % de valores únicos no lo detectaría, pero sigue sin ser
+    una magnitud real -- promediarlo o correlacionarlo no significa nada,
+    aunque aritméticamente se pueda calcular.
+
     Se conserva intacta para el resto del reporte (univariado, tabla de perfil).
     """
-    return [c for c in numeric_cols if profile.columns[c].pct_unique < id_uniqueness_pct]
+    return [c for c in numeric_cols
+            if profile.columns[c].pct_unique < id_uniqueness_pct and not looks_like_identifier_name(c)]
 
 
 def select_top_variance_columns(numeric_cols: list[str], df: pd.DataFrame, max_cols: int) -> list[str]:

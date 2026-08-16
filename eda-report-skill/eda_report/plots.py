@@ -539,3 +539,307 @@ def parallel_coordinates_figure(df: pd.DataFrame, numeric_cols: list[str], cfg: 
     layout["margin"]["t"] = 100
     fig.update_layout(**layout)
     return fig
+
+
+# ---------------------------------------------------------------------------
+# Primitivas reutilizables para análisis de dominio (deportivo, financiero,
+# e-commerce, salud, RRHH...) y para planes de análisis a medida
+# (ver analysis_plan.py). Todas comparten estética con las figuras de
+# arriba: mismo _base_layout/_axis, mismo orden fijo de colores categóricos,
+# mismo criterio secuencial/divergente reservado para magnitud/polaridad.
+# ---------------------------------------------------------------------------
+
+def grouped_bar_by_category(
+    df: pd.DataFrame, cat_col: str, value_col: str, cfg: EDAConfig,
+    agg: str = "mean", title: str = "", top_n: int = 12, value_label: str | None = None,
+) -> go.Figure:
+    """Agrega ``value_col`` por categoría de ``cat_col`` (media/suma/mediana/
+    conteo) y la grafica como barras ordenadas de mayor a menor. Es la
+    primitiva base de comparaciones tipo 'rendimiento por posición',
+    'ventas por región' o 'salario por departamento'."""
+    pal = cfg.palette
+    clean = df[[cat_col, value_col]].dropna()
+    if clean.empty:
+        return empty_figure(cfg, f"Sin datos suficientes para agrupar '{value_col}' por '{cat_col}'.")
+    grouped = clean.groupby(cat_col)[value_col].agg(agg).sort_values(ascending=False)
+    truncated = len(grouped) > top_n
+    grouped = grouped.head(top_n)
+
+    colors = [pal.categorical_dark[i % len(pal.categorical_dark)] for i in range(len(grouped))]
+    fig = go.Figure(go.Bar(
+        x=[str(i) for i in grouped.index], y=grouped.values,
+        marker=dict(color=colors, line=dict(width=0)),
+        text=[f"{v:,.2f}" for v in grouped.values], textposition="outside",
+        textfont=dict(size=11, color=pal.ink_secondary_dark),
+        hovertemplate="<b>%{x}</b><br>" + (value_label or value_col) + ": %{y:,.2f}<extra></extra>",
+    ))
+    layout = _base_layout(cfg, height=420, title=title or f"{value_col} ({agg}) por {cat_col}")
+    if truncated:
+        layout["margin"]["b"] = 64
+        layout["annotations"] = [_caption_annotation(
+            cfg, f"Se muestran las {top_n} categorías con mayor '{value_label or value_col}' "
+                 f"(de {clean[cat_col].nunique()} totales).")]
+    fig.update_layout(**layout)
+    fig.update_xaxes(**_axis(cfg, cat_col), tickangle=-30)
+    fig.update_yaxes(**_axis(cfg, value_label or value_col))
+    return fig
+
+
+def boxplot_by_category(
+    df: pd.DataFrame, cat_col: str, value_col: str, cfg: EDAConfig,
+    title: str = "", top_n: int = 10,
+) -> go.Figure:
+    """Distribución de ``value_col`` desagregada por categoría de ``cat_col``
+    (un boxplot por grupo). Muestra dispersión y atípicos por grupo, no solo
+    el promedio -> más honesto que una barra sola cuando lo que importa es
+    la variabilidad dentro de cada grupo (p. ej. equidad salarial por rol)."""
+    pal = cfg.palette
+    clean = df[[cat_col, value_col]].dropna()
+    if clean.empty:
+        return empty_figure(cfg, f"Sin datos suficientes para comparar '{value_col}' por '{cat_col}'.")
+    order = clean.groupby(cat_col)[value_col].median().sort_values(ascending=False)
+    truncated = len(order) > top_n
+    categories = list(order.head(top_n).index)
+
+    fig = go.Figure()
+    for i, cat in enumerate(categories):
+        vals = clean.loc[clean[cat_col] == cat, value_col]
+        color = pal.categorical_dark[i % len(pal.categorical_dark)]
+        fig.add_trace(go.Box(
+            y=vals, name=str(cat), boxpoints="outliers",
+            marker=dict(color=color, size=4, outliercolor=pal.status_critical),
+            line=dict(color=color, width=2),
+        ))
+    layout = _base_layout(cfg, height=440, title=title or f"{value_col} por {cat_col}")
+    if truncated:
+        layout["margin"]["b"] = 64
+        layout["annotations"] = [_caption_annotation(
+            cfg, f"Se muestran las {top_n} categorías con mediana más alta (de {clean[cat_col].nunique()} totales).")]
+    fig.update_layout(**layout)
+    fig.update_xaxes(**_axis(cfg, cat_col), tickangle=-30)
+    fig.update_yaxes(**_axis(cfg, value_col))
+    return fig
+
+
+def scatter_with_trend(
+    df: pd.DataFrame, x_col: str, y_col: str, cfg: EDAConfig, color_by: str | None = None,
+    title: str = "", show_trend: bool = True, x_label: str | None = None, y_label: str | None = None,
+) -> go.Figure:
+    """Dispersión entre dos numéricas, con línea de tendencia OLS opcional y
+    coloreo por categoría opcional. Cubre relaciones tipo 'minutos jugados
+    vs. rendimiento', 'edad vs. desempeño' o 'antigüedad vs. evaluación'."""
+    pal = cfg.palette
+    clean = df[[x_col, y_col] + ([color_by] if color_by and color_by in df.columns else [])].dropna(subset=[x_col, y_col])
+    if len(clean) < 2:
+        return empty_figure(cfg, f"Sin datos suficientes para relacionar '{x_col}' y '{y_col}'.")
+
+    fig = go.Figure()
+    show_legend = False
+    if color_by and color_by in clean.columns and clean[color_by].nunique() <= 8:
+        categories = clean[color_by].astype(str)
+        for i, cat in enumerate(sorted(categories.unique())):
+            mask = categories == cat
+            fig.add_trace(go.Scatter(
+                x=clean.loc[mask, x_col], y=clean.loc[mask, y_col], mode="markers", name=str(cat),
+                marker=dict(size=7, color=pal.categorical_dark[i % len(pal.categorical_dark)],
+                            line=dict(width=1, color=pal.surface_dark), opacity=0.85),
+                hovertemplate=f"<b>{cat}</b><br>{x_col}: %{{x}}<br>{y_col}: %{{y}}<extra></extra>",
+            ))
+        show_legend = True
+    else:
+        fig.add_trace(go.Scatter(
+            x=clean[x_col], y=clean[y_col], mode="markers",
+            marker=dict(size=7, color=pal.categorical_dark[0], opacity=0.75, line=dict(width=1, color=pal.surface_dark)),
+            hovertemplate=f"{x_col}: %{{x}}<br>{y_col}: %{{y}}<extra></extra>",
+        ))
+
+    corr_txt = ""
+    if show_trend and len(clean) >= 3 and clean[x_col].std() > 0:
+        coeffs = np.polyfit(clean[x_col], clean[y_col], deg=1)
+        x_line = np.linspace(clean[x_col].min(), clean[x_col].max(), 50)
+        y_line = np.polyval(coeffs, x_line)
+        fig.add_trace(go.Scatter(
+            x=x_line, y=y_line, mode="lines", name="Tendencia",
+            line=dict(color=pal.categorical_dark[7], width=2, dash="dash"), hoverinfo="skip",
+        ))
+        r = float(np.corrcoef(clean[x_col], clean[y_col])[0, 1])
+        corr_txt = f"r = {r:+.2f}"
+
+    layout = _base_layout(cfg, height=440, title=title or f"{y_col} vs. {x_col}", show_legend=show_legend)
+    if corr_txt:
+        layout["margin"]["b"] = 64
+        layout["annotations"] = [_caption_annotation(cfg, f"Correlación lineal: {corr_txt}")]
+    fig.update_layout(**layout)
+    fig.update_xaxes(**_axis(cfg, x_label or x_col))
+    fig.update_yaxes(**_axis(cfg, y_label or y_col))
+    return fig
+
+
+def bubble_scatter(
+    df: pd.DataFrame, x_col: str, y_col: str, size_col: str, cfg: EDAConfig,
+    color_by: str | None = None, title: str = "", x_label: str | None = None, y_label: str | None = None,
+) -> go.Figure:
+    """Dispersión con tamaño de punto como tercera dimensión (p. ej. RFM:
+    recencia x frecuencia, tamaño = monto gastado)."""
+    pal = cfg.palette
+    cols = [x_col, y_col, size_col] + ([color_by] if color_by and color_by in df.columns else [])
+    clean = df[cols].dropna()
+    if len(clean) < 2:
+        return empty_figure(cfg, f"Sin datos suficientes para '{x_col}' x '{y_col}' x '{size_col}'.")
+
+    size_vals = clean[size_col].astype(float)
+    span = size_vals.max() - size_vals.min()
+    sizes = 8 + (size_vals - size_vals.min()) / span * 32 if span > 0 else pd.Series(16, index=clean.index)
+
+    if color_by and color_by in clean.columns and clean[color_by].nunique() <= 8:
+        marker_color = clean[color_by].astype(str).map(
+            {cat: pal.categorical_dark[i % len(pal.categorical_dark)]
+             for i, cat in enumerate(sorted(clean[color_by].astype(str).unique()))}
+        )
+    else:
+        marker_color = pal.categorical_dark[0]
+
+    fig = go.Figure(go.Scatter(
+        x=clean[x_col], y=clean[y_col], mode="markers",
+        marker=dict(size=sizes, color=marker_color, opacity=0.7, line=dict(width=1, color=pal.surface_dark)),
+        text=[f"{size_col}: {v:,.2f}" for v in size_vals],
+        hovertemplate=f"{x_col}: %{{x}}<br>{y_col}: %{{y}}<br>%{{text}}<extra></extra>",
+    ))
+    fig.update_layout(**_base_layout(cfg, height=460, title=title or f"{y_col} vs. {x_col} (tamaño = {size_col})"))
+    fig.update_xaxes(**_axis(cfg, x_label or x_col))
+    fig.update_yaxes(**_axis(cfg, y_label or y_col))
+    return fig
+
+
+def ranked_bar(
+    df: pd.DataFrame, label_col: str, value_col: str, cfg: EDAConfig,
+    top_n: int = 15, ascending: bool = False, title: str = "",
+    value_label: str | None = None, show_percentile: bool = False,
+) -> go.Figure:
+    """Ranking horizontal top-N (goleadores, productos más vendidos, roles
+    mejor pagos...). Si ``show_percentile``, agrega el percentil de cada
+    valor respecto de TODA la distribución (no solo del top-N) al hover."""
+    pal = cfg.palette
+    clean = df[[label_col, value_col]].dropna()
+    if clean.empty:
+        return empty_figure(cfg, f"Sin datos suficientes para rankear '{value_col}'.")
+    if clean[label_col].duplicated().any():
+        clean = clean.groupby(label_col, as_index=False)[value_col].max()
+
+    full = clean[value_col]
+    ranked = clean.sort_values(value_col, ascending=ascending).head(top_n).iloc[::-1]
+    percentiles = full.rank(pct=True) * 100
+
+    color = pal.categorical_dark[0] if not ascending else pal.categorical_dark[7]
+    hover = f"<b>%{{y}}</b><br>{value_label or value_col}: %{{x:,.2f}}"
+    custom = None
+    if show_percentile:
+        custom = [percentiles.loc[i] for i in ranked.index]
+        hover += "<br>Percentil: %{customdata:.0f}"
+    hover += "<extra></extra>"
+
+    fig = go.Figure(go.Bar(
+        x=ranked[value_col], y=ranked[label_col].astype(str), orientation="h",
+        marker=dict(color=color), customdata=custom,
+        text=[f"{v:,.2f}" for v in ranked[value_col]], textposition="outside",
+        textfont=dict(size=11, color=pal.ink_secondary_dark),
+        hovertemplate=hover,
+    ))
+    fig.update_layout(**_base_layout(cfg, height=max(300, 30 * len(ranked)),
+                                      title=title or f"Ranking por {value_label or value_col}"))
+    fig.update_xaxes(**_axis(cfg, value_label or value_col))
+    fig.update_yaxes(**_axis(cfg))
+    return fig
+
+
+def time_series_line(
+    df: pd.DataFrame, date_col: str, value_col: str, cfg: EDAConfig,
+    group_by: str | None = None, agg: str = "sum", freq: str = "ME", title: str = "",
+    value_label: str | None = None, max_groups: int = 6,
+) -> go.Figure:
+    """Serie temporal de ``value_col`` agregada por período (``freq``:
+    'D' diario, 'W' semanal, 'ME' mensual, 'YE' anual), opcionalmente
+    desagregada por una columna categórica (p. ej. una línea por región)."""
+    pal = cfg.palette
+    clean = df[[date_col, value_col] + ([group_by] if group_by and group_by in df.columns else [])].dropna(subset=[date_col, value_col])
+    if clean.empty or clean[date_col].nunique() < 2:
+        return empty_figure(cfg, f"Sin suficientes fechas distintas para graficar '{value_col}' en el tiempo.")
+    clean = clean.set_index(pd.DatetimeIndex(clean[date_col]))
+
+    fig = go.Figure()
+    if group_by and group_by in clean.columns:
+        top_groups = clean[group_by].value_counts().head(max_groups).index
+        for i, grp in enumerate(top_groups):
+            series = clean.loc[clean[group_by] == grp, value_col].resample(freq).agg(agg)
+            fig.add_trace(go.Scatter(
+                x=series.index, y=series.values, mode="lines+markers", name=str(grp),
+                line=dict(color=pal.categorical_dark[i % len(pal.categorical_dark)], width=2), marker=dict(size=5),
+                hovertemplate=f"<b>{grp}</b><br>%{{x|%b %Y}}<br>{value_label or value_col}: %{{y:,.2f}}<extra></extra>",
+            ))
+        show_legend = True
+    else:
+        series = clean[value_col].resample(freq).agg(agg)
+        fig.add_trace(go.Scatter(
+            x=series.index, y=series.values, mode="lines+markers",
+            line=dict(color=pal.categorical_dark[0], width=2), marker=dict(size=5),
+            fill="tozeroy", fillcolor="rgba(57,135,229,0.10)",
+            hovertemplate=f"%{{x|%b %Y}}<br>{value_label or value_col}: %{{y:,.2f}}<extra></extra>",
+        ))
+        show_legend = False
+
+    fig.update_layout(**_base_layout(cfg, height=420, title=title or f"{value_col} en el tiempo", show_legend=show_legend))
+    fig.update_xaxes(**_axis(cfg, "Fecha"))
+    fig.update_yaxes(**_axis(cfg, value_label or value_col))
+    return fig
+
+
+def distribution_figure(
+    series: pd.Series, cfg: EDAConfig, title: str = "", x_label: str | None = None, color_index: int = 0,
+) -> go.Figure:
+    """Histograma simple de una sola serie (sin selector desplegable), con
+    media/mediana/desv. estándar como anotación. Útil para distribuciones
+    puntuales que un playbook quiere destacar por sí solas (p. ej.
+    distribución de retornos diarios, distribución de ticket promedio)."""
+    pal = cfg.palette
+    clean = series.dropna().astype(float)
+    if clean.empty:
+        return empty_figure(cfg, "No hay datos numéricos para graficar.")
+    color = pal.categorical_dark[color_index % len(pal.categorical_dark)]
+    fig = go.Figure(go.Histogram(
+        x=clean, marker=dict(color=color, line=dict(color=pal.surface_dark, width=1)),
+        opacity=0.9, nbinsx=40, hovertemplate="Rango: %{x}<br>Frecuencia: %{y}<extra></extra>",
+    ))
+    caption = f"media={clean.mean():.3g}   mediana={clean.median():.3g}   desv. est.={clean.std():.3g}"
+    layout = _base_layout(cfg, height=380, title=title or (x_label or series.name or "Distribución"))
+    layout["margin"]["b"] = 64
+    layout["annotations"] = [_caption_annotation(cfg, caption)]
+    fig.update_layout(**layout)
+    fig.update_xaxes(**_axis(cfg, x_label or series.name or "Valor"))
+    fig.update_yaxes(**_axis(cfg, "Frecuencia"))
+    fig.update_layout(bargap=0.05)
+    return fig
+
+
+def donut_share_figure(
+    labels: list, values: list, cfg: EDAConfig, title: str = "", center_label: str | None = None,
+) -> go.Figure:
+    """Dona de participación por categoría (share de ventas por categoría,
+    headcount por departamento, segmentos RFM...). Generaliza
+    ``duplicates_donut`` a N categorías con la misma paleta fija."""
+    pal = cfg.palette
+    if not values or sum(values) == 0:
+        return empty_figure(cfg, "Sin datos suficientes para calcular participación.")
+    colors = [pal.categorical_dark[i % len(pal.categorical_dark)] for i in range(len(labels))]
+    fig = go.Figure(go.Pie(
+        labels=[str(l) for l in labels], values=values, hole=0.68,
+        marker=dict(colors=colors, line=dict(color=pal.surface_dark, width=2)),
+        textinfo="percent", textfont=dict(color=pal.ink_primary_dark, size=12),
+        hovertemplate="<b>%{label}</b><br>%{value:,.0f} (%{percent})<extra></extra>",
+    ))
+    fig.update_layout(**_base_layout(cfg, height=320, title=title, show_legend=True))
+    if center_label:
+        fig.add_annotation(
+            text=center_label, showarrow=False, font=dict(size=15, color=pal.ink_primary_dark),
+            xref="paper", yref="paper", x=0.5, y=0.5,
+        )
+    return fig

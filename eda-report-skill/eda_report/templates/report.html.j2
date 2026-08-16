@@ -45,9 +45,23 @@
     {% if subtitle %}<p class="page-subtitle">{{ subtitle }}</p>{% endif %}
   </header>
 
-  <!-- ===================== RESUMEN ===================== -->
-  <section id="resumen" class="section">
-    <h2 class="section-title reveal">Resumen general</h2>
+  <!-- ===================== CONTEXTO DEL DATASET ===================== -->
+  <section id="contexto" class="section">
+    <h2 class="section-title reveal">Contexto del dataset</h2>
+
+    <div class="card reveal">
+      <h3>Dominio: {{ context.domain_label }} <span class="badge">{{ context.confidence }}</span></h3>
+      <p class="block-interpretation" style="margin-top:0">{{ context.note }}</p>
+      {% if context.evidence %}
+      <ul class="insight-list">
+        {% for e in context.evidence %}
+        <li class="insight-item level-info"><span class="insight-icon">•</span>{{ e }}</li>
+        {% endfor %}
+      </ul>
+      {% endif %}
+      {% if context.grain %}<p class="block-interpretation">{{ context.grain }}</p>{% endif %}
+    </div>
+
     <div class="kpi-grid">
       {% for kpi in kpis %}
       <div class="kpi-card reveal severity-{{ kpi.severity }}" style="transition-delay:{{ loop.index0 * 40 }}ms">
@@ -57,15 +71,6 @@
         {% if kpi.sublabel %}<div class="kpi-sublabel">{{ kpi.sublabel }}</div>{% endif %}
       </div>
       {% endfor %}
-    </div>
-
-    <div class="insight-panel reveal">
-      <h3>Hallazgos automáticos</h3>
-      <ul class="insight-list">
-        {% for ins in insights %}
-        <li class="insight-item level-{{ ins.level }}"><span class="insight-icon">{{ ins.icon }}</span>{{ ins.text }}</li>
-        {% endfor %}
-      </ul>
     </div>
 
     <div class="card reveal">
@@ -87,43 +92,78 @@
     </div>
   </section>
 
-  <!-- ===================== UNIVARIADO ===================== -->
-  <section id="univariado" class="section">
-    <h2 class="section-title reveal">Análisis univariado</h2>
-    <div class="chart-grid two-col">
-      <div class="card chart-card reveal">{{ charts.distribution }}</div>
-      <div class="card chart-card reveal">{{ charts.boxplot }}</div>
-    </div>
-    <div class="card chart-card reveal">{{ charts.categorical_bar }}</div>
+  <!-- ===================== ANÁLISIS DE DOMINIO ===================== -->
+  <section id="dominio" class="section">
+    <h2 class="section-title reveal">Análisis de dominio: {{ context.domain_label }}</h2>
+    {% for block in domain_blocks %}
+      {% if loop.first or block.group != loop.previtem.group %}
+      <h3 class="group-heading reveal">{{ block.group }}</h3>
+      {% endif %}
+      <div class="card chart-card reveal">
+        {% if block.question %}<p class="block-question">{{ block.question }}</p>{% endif %}
+        {{ block.fig_html }}
+        <p class="block-interpretation">{{ block.interpretation }}</p>
+      </div>
+    {% else %}
+      <div class="card reveal">
+        <p>No se pudo construir ningún bloque de análisis de dominio para este dataset (faltan las columnas que
+        el playbook elegido necesita). Revisá la sección de Contexto para ver qué se detectó, o forzá un dominio
+        distinto con <code>--domain</code> / un plan a medida con <code>--plan</code>.</p>
+      </div>
+    {% endfor %}
   </section>
 
-  <!-- ===================== CORRELACIONES ===================== -->
-  <section id="correlaciones" class="section">
-    <h2 class="section-title reveal">Correlaciones y asociación</h2>
-    <!-- Los heatmaps y el ranking de pares escalan en ancho con el número de
-         variables del dataset -> ocupan todo el ancho para no recortar
-         etiquetas ni amontonar celdas en una columna angosta. -->
+  <!-- ===================== ESTADÍSTICA COMPLEMENTARIA ===================== -->
+  <section id="estadistica" class="section">
+    <h2 class="section-title reveal">Estadística complementaria</h2>
+    <p class="section-intro reveal">Además del análisis de dominio de arriba, esta capa estadística generalista
+      explora relaciones entre variables que no dependen de conocer el dominio: correlación, asociación entre
+      categóricas y estructura multivariada (PCA). Es un complemento exploratorio, no el análisis principal.</p>
+
+    <h3 class="group-heading reveal">Correlación y asociación</h3>
     <div class="card chart-card reveal">{{ charts.correlation_heatmap }}</div>
     <div class="card chart-card reveal">{{ charts.top_pairs }}</div>
     <div class="card chart-card reveal">{{ charts.categorical_association }}</div>
-  </section>
 
-  <!-- ===================== MULTIVARIADO / PCA ===================== -->
-  <section id="multivariado" class="section">
-    <h2 class="section-title reveal">Análisis multivariado (PCA)</h2>
+    <h3 class="group-heading reveal">Análisis multivariado (PCA)</h3>
     <div class="chart-grid two-col">
       <div class="card chart-card reveal">{{ charts.pca_scree }}</div>
       <div class="card chart-card reveal">{{ charts.pca_scatter }}</div>
     </div>
-    <!-- El círculo de cargas y las coordenadas paralelas escalan con el
-         número de variables numéricas -> ancho completo por el mismo motivo. -->
     <div class="card chart-card reveal">{{ charts.pca_loadings }}</div>
     <div class="card chart-card reveal">{{ charts.parallel_coords }}</div>
     <div class="card chart-card reveal">{{ charts.scatter_matrix }}</div>
   </section>
 
+  <!-- ===================== HALLAZGOS CLAVE ===================== -->
+  <section id="hallazgos" class="section">
+    <h2 class="section-title reveal">Hallazgos clave</h2>
+    <div class="insight-panel reveal">
+      <ul class="insight-list">
+        {% for ins in insights %}
+        <li class="insight-item level-{{ ins.level }}"><span class="insight-icon">{{ ins.icon }}</span>{{ ins.text }}</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+
+  <!-- ===================== PRÓXIMOS PASOS ===================== -->
+  <section id="proximos" class="section">
+    <h2 class="section-title reveal">Próximos pasos</h2>
+    <div class="insight-panel reveal">
+      <ul class="insight-list">
+        {% for step in next_steps %}
+        <li class="insight-item level-info"><span class="insight-icon">→</span>{{ step }}</li>
+        {% else %}
+        <li class="insight-item level-good"><span class="insight-icon">✔</span>Sin sugerencias adicionales: no se
+          detectaron problemas de calidad relevantes ni pasos específicos del dominio.</li>
+        {% endfor %}
+      </ul>
+    </div>
+  </section>
+
   <footer class="page-footer reveal">
-    Generado automáticamente por <strong>eda_report</strong> — pipeline de EDA avanzado en Python.
+    Generado automáticamente por <strong>eda_report</strong> — pipeline de EDA contextual en Python.
   </footer>
 
 </main>
